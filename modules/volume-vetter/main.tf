@@ -115,10 +115,12 @@ resource "google_eventarc_trigger" "disks_insert" {
     }
   }
 
-  # The grants the trigger's SA needs before it can receive events and invoke the service.
+  # The grants the trigger's SA needs before it can receive events, invoke the service, and run the
+  # trigger's Pub/Sub provisioning on the project.
   depends_on = [
     google_cloud_run_v2_service_iam_member.invoker,
     google_project_iam_member.event_receiver,
+    google_project_iam_member.service_usage_consumer,
   ]
 }
 
@@ -136,5 +138,16 @@ resource "google_project_iam_member" "event_receiver" {
 
   project = var.project
   role    = "roles/eventarc.eventReceiver"
+  member  = "serviceAccount:${var.service_account_email}"
+}
+
+# Eventarc runs the trigger's Pub/Sub provisioning as this (cross-project) account, which needs
+# serviceusage.services.use on the scanner project; without it trigger-create fails
+# "Caller does not have required permission to use project ... serviceUsageConsumer".
+resource "google_project_iam_member" "service_usage_consumer" {
+  count = var.grant_service_usage_consumer ? 1 : 0
+
+  project = var.project
+  role    = "roles/serviceusage.serviceUsageConsumer"
   member  = "serviceAccount:${var.service_account_email}"
 }
