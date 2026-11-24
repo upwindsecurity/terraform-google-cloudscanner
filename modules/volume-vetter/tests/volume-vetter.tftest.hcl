@@ -67,7 +67,7 @@ run "defaults" {
   }
 
   assert {
-    condition     = length(google_cloud_run_v2_service_iam_member.invoker) == 0 && length(google_project_iam_member.event_receiver) == 0
+    condition     = length(google_cloud_run_v2_service_iam_member.invoker) == 0 && length(google_project_iam_member.event_receiver) == 0 && length(google_project_iam_member.service_usage_consumer) == 0
     error_message = "No grants by default."
   }
 }
@@ -100,8 +100,9 @@ run "grants" {
   command = plan
 
   variables {
-    grant_invoker        = true
-    grant_event_receiver = true
+    grant_invoker                = true
+    grant_event_receiver         = true
+    grant_service_usage_consumer = true
   }
 
   assert {
@@ -112,6 +113,11 @@ run "grants" {
   assert {
     condition     = google_project_iam_member.event_receiver[0].role == "roles/eventarc.eventReceiver" && google_project_iam_member.event_receiver[0].member == "serviceAccount:upwind-abcde@hub.iam.gserviceaccount.com"
     error_message = "The event-receiver grant must give the service account eventarc.eventReceiver on the project."
+  }
+
+  assert {
+    condition     = google_project_iam_member.service_usage_consumer[0].role == "roles/serviceusage.serviceUsageConsumer" && google_project_iam_member.service_usage_consumer[0].member == "serviceAccount:upwind-abcde@hub.iam.gserviceaccount.com"
+    error_message = "The service-usage-consumer grant must give the service account serviceusage.serviceUsageConsumer on the project (the trigger's Pub/Sub provisioning needs it)."
   }
 }
 

@@ -67,6 +67,12 @@ variable "grant_event_receiver" {
   default     = false
 }
 
+variable "grant_service_usage_consumer" {
+  type        = bool
+  description = "Grant the service account roles/serviceusage.serviceUsageConsumer on the project. The Eventarc trigger create runs Pub/Sub operations as this (cross-project) account, which need serviceusage.services.use on the scanner project. Leave false where the service account already has it."
+  default     = false
+}
+
 ### Upwind Related
 
 variable "public_uri_domain" {
