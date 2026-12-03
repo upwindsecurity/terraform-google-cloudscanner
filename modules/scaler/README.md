@@ -1,5 +1,7 @@
 # Upwind Cloud Scanner Scaler Module for Google Cloud
 
+> **Deprecated:** use [modules/jobs](../jobs/), which deploys the scaler and the cleaner together. This module will be removed in the next major release.
+
 This Terraform module deploys the Upwind Cloud Scanner scaler for one Google Cloud project. Apply it once per
 project, alongside `modules/main` (with `create_scaler = false`) for each region that has a scanner: one scaler scales every scanner in the project.
 
@@ -26,6 +28,7 @@ module "cloudscanner_scaler" {
 ```
 
 <!-- BEGIN_TF_DOCS -->
+
 ## Requirements
 
 | Name | Version |

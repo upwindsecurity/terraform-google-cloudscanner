@@ -15,8 +15,10 @@ with enterprise-grade scalability and reliability.
 This repository contains the following Terraform modules:
 
 - [modules/main/](./modules/main/) - Core Cloud Scanner module with complete infrastructure setup
-- [modules/scaler/](./modules/scaler/) - Per-project scaler (Cloud Run job + Scheduler job) for every scanner in the project
-- [modules/cleaner/](./modules/cleaner/) - Per-project GCP SaaS cleaner (Cloud Run job + Scheduler job) for the disks and snapshots scans leave behind
+- [modules/network/](./modules/network/) - Per-project network shared by every outpost scanner in the project and its jobs
+- [modules/jobs/](./modules/jobs/) - Per-project scaler and cleaner (Cloud Run jobs + Scheduler jobs) for every scanner in the project
+- [modules/scaler/](./modules/scaler/) - Deprecated, use modules/jobs
+- [modules/cleaner/](./modules/cleaner/) - Deprecated, use modules/jobs
 
 ## Examples
 

@@ -1,5 +1,7 @@
 # Upwind Cloud Scanner Cleaner Module for Google Cloud
 
+> **Deprecated:** use [modules/jobs](../jobs/), which deploys the scaler and the cleaner together. This module will be removed in the next major release.
+
 This Terraform module deploys the Upwind GCP SaaS cleaner for one scanner project. It deletes the scan disks GCP SaaS
 scans leave behind in the project, and the snapshots they leave in the customer's projects. Apply it once per scanner
 project, alongside `modules/scaler`, running as the same service account with the same Upwind client secrets.
