@@ -21,6 +21,15 @@ locals {
     egress     = var.vpc_egress
   }
 
+  custom_subnet       = try(regex("^projects/(?P<project>[^/]+)/regions/(?P<region>[^/]+)/subnetworks/(?P<name>[^/]+)$", var.custom_vpc.subnetwork), null)
+  grant_custom_subnet = var.vpc_egress != "" && try(local.custom_subnet.project != var.project, false)
+
+  # Only needed to satisfy the constraints/run.allowedBinaryAuthorizationPolicies org policy.
+  binary_authorization = var.binary_authorization_policy == "" ? [] : [{
+    use_default = var.binary_authorization_policy == "default" ? true : null
+    policy      = var.binary_authorization_policy == "default" ? null : var.binary_authorization_policy
+  }]
+
   jobs = {
     scaler  = google_cloud_run_v2_job.scaler
     cleaner = google_cloud_run_v2_job.cleaner
@@ -32,241 +41,6 @@ provider "google" {
   access_token   = var.access_token
   default_labels = merge(var.default_labels, var.labels)
 }
-
-### Network
-
-# The jobs' slice of the project network.
-# Cloud Run holds its egress addresses here for 1-2 hours after the jobs are deleted, blocking deletion:
-# re-run the destroy once they are released.
-resource "google_compute_subnetwork" "jobs" {
-  count = local.attach_subnet ? 1 : 0
-
-  name          = var.name
-  region        = var.region
-  network       = local.network_id
-  ip_cidr_range = var.subnet_ip_cidr_range
-
-  lifecycle {
-    ignore_changes = [log_config]
-  }
-}
-
-resource "google_compute_router" "jobs" {
-  count = local.nat ? 1 : 0
-
-  name    = var.name
-  region  = var.region
-  network = local.network_id
-}
-
-resource "google_compute_router_nat" "jobs" {
-  count = local.nat ? 1 : 0
-
-  name                               = var.name
-  router                             = google_compute_router.jobs[0].name
-  region                             = var.region
-  nat_ip_allocate_option             = "AUTO_ONLY"
-  source_subnetwork_ip_ranges_to_nat = "LIST_OF_SUBNETWORKS"
-
-  subnetwork {
-    name                    = google_compute_subnetwork.jobs[0].id
-    source_ip_ranges_to_nat = ["ALL_IP_RANGES"]
-  }
-}
-
-### Cleaner
-
-# Deletes the scan disks scans leave in this project, and the snapshots they leave in the customer's projects.
-resource "google_cloud_run_v2_job" "cleaner" {
-  name                = var.cleaner_name
-  location            = var.region
-  deletion_protection = false
-
-  # Only needed to satisfy the constraints/run.allowedBinaryAuthorizationPolicies org policy.
-  dynamic "binary_authorization" {
-    for_each = var.binary_authorization_policy == "" ? [] : [1]
-    content {
-      use_default = var.binary_authorization_policy == "default" ? true : null
-      policy      = var.binary_authorization_policy == "default" ? null : var.binary_authorization_policy
-    }
-  }
-
-  template {
-    template {
-      containers {
-        image = local.images.cleaner
-
-        resources {
-          limits = {
-            memory = "512Mi"
-            cpu    = "1"
-          }
-        }
-
-        env {
-          name  = "GCP_PROJECT_ID"
-          value = var.project
-        }
-
-        env {
-          name  = "UPWIND_REGION"
-          value = local.cleaner_upwind_region
-        }
-
-        env {
-          name  = "DRY_RUN"
-          value = "false"
-        }
-
-        env {
-          name  = "CUSTOMER_CREDENTIALS"
-          value = var.is_saas ? "wif" : "adc"
-        }
-
-        env {
-          name = "UPWIND_AUTH_CLIENT_ID"
-          value_source {
-            secret_key_ref {
-              secret  = var.client_id_secret
-              version = var.secret_version
-            }
-          }
-        }
-
-        env {
-          name = "UPWIND_AUTH_CLIENT_SECRET"
-          value_source {
-            secret_key_ref {
-              secret  = var.client_secret_secret
-              version = var.secret_version
-            }
-          }
-        }
-      }
-
-      dynamic "vpc_access" {
-        for_each = local.vpc_egress == null ? [] : [local.vpc_egress]
-        content {
-          network_interfaces {
-            network    = vpc_access.value.network
-            subnetwork = vpc_access.value.subnetwork
-          }
-          egress = vpc_access.value.egress
-        }
-      }
-
-      # Retries come from the next scheduled run.
-      max_retries = 0
-      # Above the cleaner's own 240s run budget, so it can stop new deletes and log its summary first.
-      timeout = "300s"
-
-      service_account = var.cleaner_service_account_email
-    }
-
-    parallelism = 1
-    task_count  = 1
-  }
-
-  # SaaS: the cleaner runs as the scaler's account and reads the secrets through its grant.
-  depends_on = [google_secret_manager_secret_iam_member.accessor]
-}
-
-### Scaler
-
-# One scaler for every scanner config in the project. It has no UPWIND_CONFIG_ID or GCP_MIG_REGION:
-# their absence is what makes the scaler list the project's configs and scale them all.
-resource "google_cloud_run_v2_job" "scaler" {
-  name                = var.scaler_name
-  location            = var.region
-  deletion_protection = false
-
-  dynamic "binary_authorization" {
-    for_each = var.binary_authorization_policy == "" ? [] : [1]
-    content {
-      use_default = var.binary_authorization_policy == "default" ? true : null
-      policy      = var.binary_authorization_policy == "default" ? null : var.binary_authorization_policy
-    }
-  }
-
-  template {
-    template {
-      containers {
-        image = local.images.scaler
-
-        resources {
-          limits = {
-            memory = "512Mi"
-            cpu    = "1"
-          }
-        }
-
-        env {
-          name  = "GCP_PROJECT_ID"
-          value = var.project
-        }
-
-        env {
-          name  = "UPWIND_IO"
-          value = var.public_uri_domain
-        }
-
-        env {
-          name  = "UPWIND_INFRA_REGION"
-          value = var.upwind_infra_region
-        }
-
-        env {
-          name  = "UPWIND_ONBOARDING_VERSION"
-          value = "1"
-        }
-
-        env {
-          name = "UPWIND_AUTH_CLIENT_ID"
-          value_source {
-            secret_key_ref {
-              secret  = var.client_id_secret
-              version = var.secret_version
-            }
-          }
-        }
-
-        env {
-          name = "UPWIND_AUTH_CLIENT_SECRET"
-          value_source {
-            secret_key_ref {
-              secret  = var.client_secret_secret
-              version = var.secret_version
-            }
-          }
-        }
-      }
-
-      dynamic "vpc_access" {
-        for_each = local.vpc_egress == null ? [] : [local.vpc_egress]
-        content {
-          network_interfaces {
-            network    = vpc_access.value.network
-            subnetwork = vpc_access.value.subnetwork
-          }
-          egress = vpc_access.value.egress
-        }
-      }
-
-      max_retries = 1
-      timeout     = "300s"
-
-      service_account = var.scaler_service_account_email
-    }
-
-    parallelism = 1
-    task_count  = 1
-  }
-
-  # The scaler deletes no scan disks or snapshots, so it must never exist without the cleaner.
-  depends_on = [google_secret_manager_secret_iam_member.accessor, google_cloud_run_v2_job.cleaner]
-}
-
-### Schedules and grants
 
 resource "google_cloud_scheduler_job" "jobs" {
   for_each = { scaler = "*/10 * * * *", cleaner = "0 * * * *" } # The cleaner hourly: nothing is old enough to delete any sooner
@@ -288,7 +62,8 @@ resource "google_cloud_scheduler_job" "jobs" {
   depends_on = [google_cloud_run_v2_job_iam_member.invoker]
 }
 
-# The SaaS hub account holds neither grant; the outpost scaler account holds both project-wide.
+# SaaS only. Outpost accounts get run.invoker, the secret grants and disk/snapshot delete from
+# terraform-gcp-onboarding (modules/_shared/iam, and the snapshot deleter role in modules/folder and modules/multiproject).
 resource "google_cloud_run_v2_job_iam_member" "invoker" {
   for_each = var.is_saas ? local.jobs : {}
 

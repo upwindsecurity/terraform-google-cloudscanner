@@ -9,6 +9,7 @@ The module creates:
 - A Cloud Scheduler job for each
 - Subnet, router and NAT in the project network, as the egress policy requires (optional)
 - IAM bindings for the scaler service account on the jobs and the scanner secrets (SaaS only)
+- `roles/compute.networkUser` for this project's Cloud Run agent on a `custom_vpc` subnet in another project (optional)
 
 The jobs only attach to a network where the project's `constraints/run.allowedVPCEgress` org policy requires it. Set `vpc_egress` to what the policy allows:
 
@@ -43,6 +44,15 @@ module "cloudscanner_jobs" {
 }
 ```
 
+## Migrating from modules/scaler and modules/cleaner
+
+This module replaces the two separate stacks with one. It uses the same job names, so its jobs cannot be created while the old ones still exist, and `moved` blocks cannot help because each old module kept its own state. Either:
+
+- destroy the old scaler and cleaner stacks, then apply this module, or
+- import the existing jobs and Scheduler jobs into this module's state (`google_cloud_run_v2_job.scaler`, `google_cloud_run_v2_job.cleaner`, `google_cloud_scheduler_job.jobs["scaler"]`, `google_cloud_scheduler_job.jobs["cleaner"]`), then remove them from the old stacks' state without destroying them.
+
+A network the old modules created for egress (`scaler_vpc_egress_enabled`, `cleaner_vpc_egress_enabled`) cannot be deleted for 1-2 hours after its job is gone, while Cloud Run still holds its addresses.
+
 <!-- BEGIN_TF_DOCS -->
 
 ## Requirements
@@ -73,7 +83,9 @@ No modules.
 | [google_compute_router.jobs](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_router) | resource |
 | [google_compute_router_nat.jobs](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_router_nat) | resource |
 | [google_compute_subnetwork.jobs](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_subnetwork) | resource |
+| [google_compute_subnetwork_iam_member.cloud_run_network_user](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_subnetwork_iam_member) | resource |
 | [google_secret_manager_secret_iam_member.accessor](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/secret_manager_secret_iam_member) | resource |
+| [google_project.jobs](https://registry.terraform.io/providers/hashicorp/google/latest/docs/data-sources/project) | data source |
 
 ## Inputs
 
@@ -85,8 +97,9 @@ No modules.
 | <a name="input_cleaner_service_account_email"></a> [cleaner\_service\_account\_email](#input\_cleaner\_service\_account\_email) | The service account the cleaner runs as: the one that created the scan disks and snapshots. With is\_saas it must be the scaler's account, which holds the secret grant. | `string` | n/a | yes |
 | <a name="input_client_id_secret"></a> [client\_id\_secret](#input\_client\_id\_secret) | Secret Manager secret id, in var.project, holding the scanner client id. | `string` | n/a | yes |
 | <a name="input_client_secret_secret"></a> [client\_secret\_secret](#input\_client\_secret\_secret) | Secret Manager secret id, in var.project, holding the scanner client secret. | `string` | n/a | yes |
-| <a name="input_custom_vpc"></a> [custom\_vpc](#input\_custom\_vpc) | Network and subnetwork ids of the customer's own network in var.region, for the jobs' egress instead of a subnet in the project network. With ALL\_TRAFFIC the customer's network must route out itself. | <pre>object({<br/>    network    = string<br/>    subnetwork = string<br/>  })</pre> | `null` | no |
+| <a name="input_custom_vpc"></a> [custom\_vpc](#input\_custom\_vpc) | Network and subnetwork ids of the customer's own network in var.region, for the jobs' egress instead of a subnet in the project network. With ALL\_TRAFFIC the customer's network must route out itself. A subnet in another project, such as a Shared VPC host, gets roles/compute.networkUser granted to this project's Cloud Run agent. | <pre>object({<br/>    network    = string<br/>    subnetwork = string<br/>  })</pre> | `null` | no |
 | <a name="input_default_labels"></a> [default\_labels](#input\_default\_labels) | Default labels applied to all resources (can be overridden) | `map(string)` | <pre>{<br/>  "component": "upwind",<br/>  "managed_by": "terraform"<br/>}</pre> | no |
+| <a name="input_dry_run"></a> [dry\_run](#input\_dry\_run) | The cleaner reports what it would delete and deletes nothing. | `bool` | `false` | no |
 | <a name="input_is_saas"></a> [is\_saas](#input\_is\_saas) | The jobs serve SaaS scanners: the cleaner reaches customer projects through their Upwind workload identity provider, and the scaler's account is granted run.invoker on both jobs and access to the two secrets. Outpost jobs use their own service accounts' project-wide grants. | `bool` | `false` | no |
 | <a name="input_labels"></a> [labels](#input\_labels) | A map of labels to apply to all resources | `map(string)` | `{}` | no |
 | <a name="input_name"></a> [name](#input\_name) | Name of the jobs' subnet, router and NAT. It must be unique to the Upwind account deploying it, since more than one Upwind organization can deploy into the same project. | `string` | n/a | yes |

@@ -139,6 +139,11 @@ run "all_traffic" {
 run "custom_vpc" {
   command = plan
 
+  override_data {
+    target = data.google_project.jobs[0]
+    values = { number = "123" }
+  }
+
   variables {
     network    = ""
     vpc_egress = "ALL_TRAFFIC"
@@ -156,6 +161,15 @@ run "custom_vpc" {
   assert {
     condition     = google_cloud_run_v2_job.cleaner.template[0].template[0].vpc_access[0].network_interfaces[0].subnetwork == "projects/host/regions/us-central1/subnetworks/customer"
     error_message = "The jobs must attach to the customer's subnet."
+  }
+
+  assert {
+    condition = (
+      google_compute_subnetwork_iam_member.cloud_run_network_user[0].project == "host" &&
+      google_compute_subnetwork_iam_member.cloud_run_network_user[0].subnetwork == "customer" &&
+      google_compute_subnetwork_iam_member.cloud_run_network_user[0].member == "serviceAccount:service-123@serverless-robot-prod.iam.gserviceaccount.com"
+    )
+    error_message = "A subnet in another project must grant this project's Cloud Run agent networkUser on it."
   }
 }
 

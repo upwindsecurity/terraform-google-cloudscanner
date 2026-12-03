@@ -42,14 +42,32 @@ variable "custom_vpc" {
     network    = string
     subnetwork = string
   })
-  description = "Network and subnetwork ids of the customer's own network in var.region, for the jobs' egress instead of a subnet in the project network. With ALL_TRAFFIC the customer's network must route out itself."
+  description = "Network and subnetwork ids of the customer's own network in var.region, for the jobs' egress instead of a subnet in the project network. With ALL_TRAFFIC the customer's network must route out itself. A subnet in another project, such as a Shared VPC host, gets roles/compute.networkUser granted to this project's Cloud Run agent."
   default     = null
+
+  validation {
+    condition     = var.custom_vpc == null || var.vpc_egress != ""
+    error_message = "custom_vpc needs vpc_egress."
+  }
+
+  validation {
+    condition = var.custom_vpc == null || (
+      can(regex("^projects/[^/]+/global/networks/[^/]+$", var.custom_vpc.network)) &&
+      can(regex("^projects/[^/]+/regions/${var.region}/subnetworks/[^/]+$", var.custom_vpc.subnetwork))
+    )
+    error_message = "custom_vpc needs ids: projects/<project>/global/networks/<name> and projects/<project>/regions/<region>/subnetworks/<name>, in var.region."
+  }
 }
 
 variable "subnet_ip_cidr_range" {
   type        = string
   description = "Range of the jobs' subnet. Cloud Run Direct VPC egress needs a /26 or larger. It must not overlap the scanners' subnets in the project network."
   default     = "10.255.0.0/26"
+
+  validation {
+    condition     = can(cidrnetmask(var.subnet_ip_cidr_range)) && tonumber(split("/", var.subnet_ip_cidr_range)[1]) <= 26
+    error_message = "subnet_ip_cidr_range must be an IPv4 range of /26 or larger."
+  }
 }
 
 ### Jobs
@@ -93,6 +111,12 @@ variable "cleaner_service_account_email" {
     condition     = !var.is_saas || var.cleaner_service_account_email == var.scaler_service_account_email
     error_message = "With is_saas the cleaner must run as the scaler's service account."
   }
+}
+
+variable "dry_run" {
+  type        = bool
+  description = "The cleaner reports what it would delete and deletes nothing."
+  default     = false
 }
 
 variable "client_id_secret" {
