@@ -26,21 +26,24 @@ locals {
   # The service account for the Cloud Scanner scaler function
   cloudscanner_scaler_sa = data.google_service_account.cloudscanner_scaler_sa
   # The network for the Cloud Scanner
-  network = var.custom_network != "" ? data.google_compute_network.custom_network[0].self_link : google_compute_network.cloudscanner_network[0].self_link
-  subnet = var.custom_network != "" ? (
-    var.custom_subnet != "" ? data.google_compute_subnetwork.custom_subnet[0].self_link : ""
-  ) : google_compute_subnetwork.cloudscanner_subnetwork[0].self_link
+  network = local.own_network ? google_compute_network.cloudscanner_network[0].self_link : local.network_data.self_link
+  subnet = (
+    local.own_network ? google_compute_subnetwork.cloudscanner_subnetwork[0].self_link :
+    local.use_project_network ? google_compute_subnetwork.scanner[0].self_link :
+    local.subnet_data != null ? local.subnet_data.self_link : ""
+  )
 
   # Cloud Run v2's vpc_access.network_interfaces wants the Cloud Run Admin API's
   # short resource path (projects/*/global/networks/*, .../subnetworks/*), not the
   # Compute API self_link that local.network/local.subnet hold - self_link gets
   # rejected with "Expected a network name like projects/*/global/networks/*".
-  # The .id attribute on both the resource and the existing custom_network/
-  # custom_subnet data sources is already in that exact format.
-  run_network = var.custom_network != "" ? data.google_compute_network.custom_network[0].id : google_compute_network.cloudscanner_network[0].id
-  run_subnetwork = var.custom_network != "" ? (
-    var.custom_subnet != "" ? data.google_compute_subnetwork.custom_subnet[0].id : null
-  ) : google_compute_subnetwork.cloudscanner_subnetwork[0].id
+  # The .id attribute on both the resources and the data sources is already in that exact format.
+  run_network = local.own_network ? google_compute_network.cloudscanner_network[0].id : local.network_data.id
+  run_subnetwork = (
+    local.own_network ? google_compute_subnetwork.cloudscanner_subnetwork[0].id :
+    local.use_project_network ? google_compute_subnetwork.scanner[0].id :
+    local.subnet_data != null ? local.subnet_data.id : null
+  )
   # Merge default labels with user-provided labels
   # User labels override defaults if keys conflict
   merged_labels = merge(var.default_labels, var.labels)
@@ -59,9 +62,18 @@ provider "google" {
 }
 
 resource "null_resource" "always_run" {
-  triggers = {
-    always_run = var.public_uri_domain
-  }
+  # worker_subnet is new to state when a scanner moves onto the project network, and creating it
+  # triggers no replacement, so the move recreates the groups through this instead.
+  triggers = merge(
+    { always_run = var.public_uri_domain },
+    local.use_project_network ? { network = var.network } : {},
+  )
+}
+
+# Workers stay on the subnet they booted in, since the instance group never replaces running VMs.
+# Recreating the group when the subnet changes moves them, so the old subnet can be deleted.
+resource "terraform_data" "worker_subnet" {
+  input = local.subnet
 }
 
 # Create the instances templates. We're using a blue/green deployment approach for the intstance templates that allows the scaler
@@ -295,12 +307,13 @@ resource "google_compute_region_instance_group_manager" "cloudscanner" {
   target_size = var.target_size
 
   lifecycle {
-    replace_triggered_by = [null_resource.always_run]
+    replace_triggered_by = [null_resource.always_run, terraform_data.worker_subnet]
     # The scaler adjusts target_size at runtime; don't fight it on subsequent applies.
     ignore_changes = [target_size]
   }
 
-  depends_on = [google_compute_subnetwork_iam_member.cloudscanner_network_user]
+  # Workers download the installer at boot, so the NAT must exist before they start.
+  depends_on = [google_compute_subnetwork_iam_member.cloudscanner_network_user, google_compute_router_nat.scanner, google_compute_router_nat.cloudscanner_router_nat]
 }
 
 # DSPM Instance Templates
@@ -539,12 +552,13 @@ resource "google_compute_region_instance_group_manager" "cloudscanner_dspm" {
   target_size = 1
 
   lifecycle {
-    replace_triggered_by = [null_resource.always_run]
+    replace_triggered_by = [null_resource.always_run, terraform_data.worker_subnet]
     # The scaler adjusts target_size at runtime; don't fight it on subsequent applies.
     ignore_changes = [target_size]
   }
 
-  depends_on = [google_compute_subnetwork_iam_member.cloudscanner_network_user]
+  # Workers download the installer at boot, so the NAT must exist before they start.
+  depends_on = [google_compute_subnetwork_iam_member.cloudscanner_network_user, google_compute_router_nat.scanner, google_compute_router_nat.cloudscanner_router_nat]
 }
 
 # Scaler Function

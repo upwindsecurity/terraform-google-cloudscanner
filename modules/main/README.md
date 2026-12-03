@@ -12,7 +12,7 @@ The module creates:
 - IAM roles and service account bindings
 - Secret Manager integration for credentials
 
-To scale every scanner in a project from one job instead, apply [modules/scaler](../scaler/) once for the project and set `create_scaler = false` here.
+To scale every scanner in a project from one job instead, apply [modules/jobs](../jobs/) once for the project and set `create_scaler = false` here. To share one network between a project's scanners, apply [modules/network](../network/) once for the project and pass its name as `network` here.
 
 ## Authentication and permissions
 
@@ -31,7 +31,24 @@ The deploying identity needs, in the project the scanner runs in:
 The deploying identity never reads the scanner credentials, so it needs no `secretmanager.versions.access`. The
 scanner instances read them from Secret Manager at boot, as the scanner service account.
 
+## Moving a scanner onto the project network
+
+A scanner on the project network is scaled by [modules/jobs](../jobs/), so it needs `create_scaler = false`. If the
+scanner's own scaler used Direct VPC egress (`scaler_vpc_egress_enabled = true`), Cloud Run holds its addresses in the
+scanner's old subnet for 1-2 hours after the scaler is deleted, and the old subnet cannot be deleted until then. Move it
+in three applies:
+
+1. Apply [modules/network](../network/) and [modules/jobs](../jobs/) for the project. The project's scaler now scales
+   this scanner too.
+2. Apply this module with `create_scaler = false`, which deletes the scanner's own scaler.
+3. After about two hours, apply it with `network` set. The workers move to their new subnet and the old network is
+   deleted.
+
+Without Direct VPC egress on the old scaler, steps 2 and 3 can be one apply. The scanner keeps scanning and scaling
+throughout: its workers stay on the old subnet until step 3 recreates them on the new one.
+
 <!-- BEGIN_TF_DOCS -->
+
 ## Requirements
 
 | Name | Version |
@@ -46,6 +63,7 @@ scanner instances read them from Secret Manager at boot, as the scanner service 
 |------|---------|
 | <a name="provider_google"></a> [google](#provider\_google) | >= 6.23.0, < 8.0.0 |
 | <a name="provider_null"></a> [null](#provider\_null) | >= 3.0.0 |
+| <a name="provider_terraform"></a> [terraform](#provider\_terraform) | n/a |
 
 ## Modules
 
@@ -64,13 +82,19 @@ No modules.
 | [google_compute_region_instance_template.cloudscanner_dspm_inst_templates](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_region_instance_template) | resource |
 | [google_compute_region_instance_template.cloudscanner_inst_templates](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_region_instance_template) | resource |
 | [google_compute_router.cloudscanner_router](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_router) | resource |
+| [google_compute_router.scanner](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_router) | resource |
 | [google_compute_router_nat.cloudscanner_router_nat](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_router_nat) | resource |
+| [google_compute_router_nat.scanner](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_router_nat) | resource |
 | [google_compute_subnetwork.cloudscanner_subnetwork](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_subnetwork) | resource |
-| [google_compute_subnetwork_iam_member.cloudscanner_network_user](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_subnetwork_iam) | resource |
-| [google_compute_subnetwork_iam_member.scaler_network_user](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_subnetwork_iam) | resource |
+| [google_compute_subnetwork.scanner](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_subnetwork) | resource |
+| [google_compute_subnetwork_iam_member.cloudscanner_network_user](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_subnetwork_iam_member) | resource |
+| [google_compute_subnetwork_iam_member.scaler_network_user](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_subnetwork_iam_member) | resource |
 | [null_resource.always_run](https://registry.terraform.io/providers/hashicorp/null/latest/docs/resources/resource) | resource |
+| [terraform_data.worker_subnet](https://registry.terraform.io/providers/hashicorp/terraform/latest/docs/resources/data) | resource |
 | [google_compute_network.custom_network](https://registry.terraform.io/providers/hashicorp/google/latest/docs/data-sources/compute_network) | data source |
+| [google_compute_network.project_network](https://registry.terraform.io/providers/hashicorp/google/latest/docs/data-sources/compute_network) | data source |
 | [google_compute_subnetwork.custom_subnet](https://registry.terraform.io/providers/hashicorp/google/latest/docs/data-sources/compute_subnetwork) | data source |
+| [google_compute_subnetwork.taken](https://registry.terraform.io/providers/hashicorp/google/latest/docs/data-sources/compute_subnetwork) | data source |
 | [google_project.scanner](https://registry.terraform.io/providers/hashicorp/google/latest/docs/data-sources/project) | data source |
 | [google_secret_manager_secret.scanner_client_id](https://registry.terraform.io/providers/hashicorp/google/latest/docs/data-sources/secret_manager_secret) | data source |
 | [google_secret_manager_secret.scanner_client_secret](https://registry.terraform.io/providers/hashicorp/google/latest/docs/data-sources/secret_manager_secret) | data source |
@@ -89,7 +113,7 @@ No modules.
 | <a name="input_boot_image"></a> [boot\_image](#input\_boot\_image) | The source image to use for instances. | `string` | `"ubuntu-os-cloud/ubuntu-2604-lts-amd64"` | no |
 | <a name="input_cloudscanner_sa_email"></a> [cloudscanner\_sa\_email](#input\_cloudscanner\_sa\_email) | The cloudscanner service account email to use. | `string` | n/a | yes |
 | <a name="input_cloudscanner_scaler_sa_email"></a> [cloudscanner\_scaler\_sa\_email](#input\_cloudscanner\_scaler\_sa\_email) | The cloudscanner scaler service account email to use. | `string` | n/a | yes |
-| <a name="input_create_scaler"></a> [create\_scaler](#input\_create\_scaler) | Create this scanner's own scaler Cloud Run job and Scheduler job. Set to false when the project's scanners are scaled by modules/scaler instead: applying with false removes this scanner's scaler. | `bool` | `true` | no |
+| <a name="input_create_scaler"></a> [create\_scaler](#input\_create\_scaler) | Create this scanner's own scaler Cloud Run job and Scheduler job. Set to false when the project's scanners are scaled by modules/jobs instead: applying with false removes this scanner's scaler. | `bool` | `true` | no |
 | <a name="input_custom_network"></a> [custom\_network](#input\_custom\_network) | The name of a custom network to use. | `string` | `""` | no |
 | <a name="input_custom_subnet"></a> [custom\_subnet](#input\_custom\_subnet) | The name of a custom subnetwork to use. | `string` | `""` | no |
 | <a name="input_default_labels"></a> [default\_labels](#input\_default\_labels) | Default labels applied to all resources (can be overridden) | `map(string)` | <pre>{<br/>  "component": "upwind",<br/>  "managed_by": "terraform"<br/>}</pre> | no |
@@ -103,6 +127,7 @@ No modules.
 | <a name="input_labels"></a> [labels](#input\_labels) | A map of labels to apply to all resources | `map(string)` | `{}` | no |
 | <a name="input_machine_type"></a> [machine\_type](#input\_machine\_type) | The machine type to use for scanner workers. | `string` | `"e2-highmem-2"` | no |
 | <a name="input_min_nat_ports_per_vm"></a> [min\_nat\_ports\_per\_vm](#input\_min\_nat\_ports\_per\_vm) | Minimum number of ports allocated to each VM for NAT service | `number` | `64` | no |
+| <a name="input_network"></a> [network](#input\_network) | Name of the project network created by modules/network, in the scanner's project. The scanner adds its own subnet, router and NAT to it, in a free /20 of its region's reserved range, and must be scaled by modules/jobs (create\_scaler = false). Empty creates a network for this scanner alone. | `string` | `""` | no |
 | <a name="input_network_project"></a> [network\_project](#input\_network\_project) | The project that holds custom\_network and custom\_subnet, such as a Shared VPC host project. Defaults to the project the scanner is deployed in. When it differs, the scanner project's service agents are granted roles/compute.networkUser on custom\_subnet. | `string` | `""` | no |
 | <a name="input_public_uri_domain"></a> [public\_uri\_domain](#input\_public\_uri\_domain) | The public URI domain. | `string` | `"upwind.io"` | no |
 | <a name="input_region"></a> [region](#input\_region) | The region that all resources will be created in. | `string` | `"us-central1"` | no |
@@ -111,6 +136,7 @@ No modules.
 | <a name="input_scaler_vpc_egress"></a> [scaler\_vpc\_egress](#input\_scaler\_vpc\_egress) | Egress setting for the scaler function's Direct VPC egress, used when scaler\_vpc\_egress\_enabled is true. | `string` | `"ALL_TRAFFIC"` | no |
 | <a name="input_scaler_vpc_egress_enabled"></a> [scaler\_vpc\_egress\_enabled](#input\_scaler\_vpc\_egress\_enabled) | Attach the scaler function to the VPC with Direct VPC egress. Only needed where a GCP org policy (constraints/run.allowedVPCEgress) requires Cloud Run resources to declare an egress setting: it delays the scaler's startup and holds addresses in the subnet for hours after the scaler is deleted, blocking network teardown. | `bool` | `false` | no |
 | <a name="input_scan_disk_type"></a> [scan\_disk\_type](#input\_scan\_disk\_type) | The disk type scanner workers restore snapshots as. SSD-backed types count against the region's SSD\_TOTAL\_GB quota. | `string` | `"pd-standard"` | no |
+| <a name="input_scan_volume_sign_key"></a> [scan\_volume\_sign\_key](#input\_scan\_volume\_sign\_key) | The KMS cryptoKey the worker signs each SaaS scan volume's provenance claim with, so the volume-vetter can verify it (projects/P/locations/L/keyRings/R/cryptoKeys/K). Empty disables signing (self-hosted scanners, which have no vetter). | `string` | `""` | no |
 | <a name="input_scanner_id"></a> [scanner\_id](#input\_scanner\_id) | The Upwind Scanner ID. | `string` | n/a | yes |
 | <a name="input_scanner_secret_version"></a> [scanner\_secret\_version](#input\_scanner\_secret\_version) | Secret Manager version for the scanner client id/secret mounted into the scaler job. Defaults to "latest", so a rotated credential is picked up on the next job execution with no apply. Set to a specific numeric version (e.g. "3") only to deliberately pin. | `string` | `"latest"` | no |
 | <a name="input_scheduler_region"></a> [scheduler\_region](#input\_scheduler\_region) | The region to use for the Cloud Scheduler job. If not set, the scanner's region is used when Cloud Scheduler supports it, else a region on the same continent, else default\_scheduler\_region. | `string` | `""` | no |
