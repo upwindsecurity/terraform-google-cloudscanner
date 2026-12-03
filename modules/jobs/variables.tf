@@ -42,13 +42,8 @@ variable "custom_vpc" {
     network    = string
     subnetwork = string
   })
-  description = "Network and subnetwork ids of the customer's own network in var.region, for the jobs' egress instead of a subnet in the project network. With ALL_TRAFFIC the customer's network must route out itself. A subnet in another project, such as a Shared VPC host, gets roles/compute.networkUser granted to this project's Cloud Run agent."
+  description = "Network and subnetwork ids of the customer's own network in var.region, for the jobs' egress instead of a subnet in the project network. Only used when vpc_egress is set. With ALL_TRAFFIC the customer's network must route out itself. A subnet in another project, such as a Shared VPC host, gets roles/compute.networkUser granted to this project's Cloud Run agent."
   default     = null
-
-  validation {
-    condition     = var.custom_vpc == null || var.vpc_egress != ""
-    error_message = "custom_vpc needs vpc_egress."
-  }
 
   validation {
     condition = var.custom_vpc == null || (
