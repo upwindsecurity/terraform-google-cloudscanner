@@ -48,7 +48,7 @@ variable "custom_vpc" {
 
 variable "subnet_ip_cidr_range" {
   type        = string
-  description = "Range of the jobs' subnet. Cloud Run Direct VPC egress needs a /26 or larger. It must stay outside every region's reserved block in modules/main/regions.tf."
+  description = "Range of the jobs' subnet. Cloud Run Direct VPC egress needs a /26 or larger. It must not overlap the scanners' subnets in the project network."
   default     = "10.255.0.0/26"
 }
 
@@ -87,7 +87,12 @@ variable "cleaner_name" {
 
 variable "cleaner_service_account_email" {
   type        = string
-  description = "The service account the cleaner runs as: the one that created the scan disks and snapshots."
+  description = "The service account the cleaner runs as: the one that created the scan disks and snapshots. With is_saas it must be the scaler's account, which holds the secret grant."
+
+  validation {
+    condition     = !var.is_saas || var.cleaner_service_account_email == var.scaler_service_account_email
+    error_message = "With is_saas the cleaner must run as the scaler's service account."
+  }
 }
 
 variable "client_id_secret" {

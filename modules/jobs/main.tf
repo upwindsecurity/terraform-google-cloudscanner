@@ -12,8 +12,11 @@ locals {
   # Private-ranges egress reaches them directly and needs none. A custom network routes out itself.
   nat = local.attach_subnet && var.vpc_egress == "ALL_TRAFFIC"
 
+  # Built rather than looked up, so a network created in the same apply needs no read at plan time.
+  network_id = "projects/${var.project}/global/networks/${var.network}"
+
   vpc_egress = var.vpc_egress == "" ? null : {
-    network    = var.custom_vpc != null ? var.custom_vpc.network : data.google_compute_network.project[0].id
+    network    = var.custom_vpc != null ? var.custom_vpc.network : local.network_id
     subnetwork = var.custom_vpc != null ? var.custom_vpc.subnetwork : google_compute_subnetwork.jobs[0].id
     egress     = var.vpc_egress
   }
@@ -32,12 +35,7 @@ provider "google" {
 
 ### Network
 
-data "google_compute_network" "project" {
-  count = local.attach_subnet ? 1 : 0
-  name  = var.network
-}
-
-# The jobs' slice of the project network, outside every region's reserved block (modules/main/regions.tf).
+# The jobs' slice of the project network.
 # Cloud Run holds its egress addresses here for 1-2 hours after the jobs are deleted, blocking deletion:
 # re-run the destroy once they are released.
 resource "google_compute_subnetwork" "jobs" {
@@ -45,7 +43,7 @@ resource "google_compute_subnetwork" "jobs" {
 
   name          = var.name
   region        = var.region
-  network       = data.google_compute_network.project[0].self_link
+  network       = local.network_id
   ip_cidr_range = var.subnet_ip_cidr_range
 
   lifecycle {
@@ -58,7 +56,7 @@ resource "google_compute_router" "jobs" {
 
   name    = var.name
   region  = var.region
-  network = data.google_compute_network.project[0].self_link
+  network = local.network_id
 }
 
 resource "google_compute_router_nat" "jobs" {

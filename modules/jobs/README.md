@@ -74,7 +74,6 @@ No modules.
 | [google_compute_router_nat.jobs](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_router_nat) | resource |
 | [google_compute_subnetwork.jobs](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_subnetwork) | resource |
 | [google_secret_manager_secret_iam_member.accessor](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/secret_manager_secret_iam_member) | resource |
-| [google_compute_network.project](https://registry.terraform.io/providers/hashicorp/google/latest/docs/data-sources/compute_network) | data source |
 
 ## Inputs
 
@@ -83,7 +82,7 @@ No modules.
 | <a name="input_access_token"></a> [access\_token](#input\_access\_token) | An OAuth access token to authenticate with Google Cloud. Leave unset to use the provider's ambient credentials (Application Default Credentials, e.g. from `gcloud auth application-default login` or a CI workload identity). | `string` | `null` | no |
 | <a name="input_binary_authorization_policy"></a> [binary\_authorization\_policy](#input\_binary\_authorization\_policy) | Binary Authorization policy for both jobs. Only needed where a GCP org policy (constraints/run.allowedBinaryAuthorizationPolicies) requires Cloud Run resources to declare one. Empty leaves it unset; "default" uses the project's default Binary Authorization policy; otherwise the full name of a Cloud Run platform policy (projects/<project>/platforms/cloudRun/policies/<policy>). Both images must then be allowed by that policy. | `string` | `""` | no |
 | <a name="input_cleaner_name"></a> [cleaner\_name](#input\_cleaner\_name) | Name of the cleaner Cloud Run job, which deletes the scan disks and snapshots scans leave behind. | `string` | n/a | yes |
-| <a name="input_cleaner_service_account_email"></a> [cleaner\_service\_account\_email](#input\_cleaner\_service\_account\_email) | The service account the cleaner runs as: the one that created the scan disks and snapshots. | `string` | n/a | yes |
+| <a name="input_cleaner_service_account_email"></a> [cleaner\_service\_account\_email](#input\_cleaner\_service\_account\_email) | The service account the cleaner runs as: the one that created the scan disks and snapshots. With is\_saas it must be the scaler's account, which holds the secret grant. | `string` | n/a | yes |
 | <a name="input_client_id_secret"></a> [client\_id\_secret](#input\_client\_id\_secret) | Secret Manager secret id, in var.project, holding the scanner client id. | `string` | n/a | yes |
 | <a name="input_client_secret_secret"></a> [client\_secret\_secret](#input\_client\_secret\_secret) | Secret Manager secret id, in var.project, holding the scanner client secret. | `string` | n/a | yes |
 | <a name="input_custom_vpc"></a> [custom\_vpc](#input\_custom\_vpc) | Network and subnetwork ids of the customer's own network in var.region, for the jobs' egress instead of a subnet in the project network. With ALL\_TRAFFIC the customer's network must route out itself. | <pre>object({<br/>    network    = string<br/>    subnetwork = string<br/>  })</pre> | `null` | no |
@@ -98,7 +97,7 @@ No modules.
 | <a name="input_scaler_name"></a> [scaler\_name](#input\_scaler\_name) | Name of the scaler Cloud Run job, which scales every scanner in the project. | `string` | n/a | yes |
 | <a name="input_scaler_service_account_email"></a> [scaler\_service\_account\_email](#input\_scaler\_service\_account\_email) | The service account the scaler runs as, and that Cloud Scheduler starts both jobs as. | `string` | n/a | yes |
 | <a name="input_secret_version"></a> [secret\_version](#input\_secret\_version) | Secret Manager version for the client id/secret. Defaults to "latest", so a rotated credential is picked up on the next run with no apply. | `string` | `"latest"` | no |
-| <a name="input_subnet_ip_cidr_range"></a> [subnet\_ip\_cidr\_range](#input\_subnet\_ip\_cidr\_range) | Range of the jobs' subnet. Cloud Run Direct VPC egress needs a /26 or larger. It must stay outside every region's reserved block in modules/main/regions.tf. | `string` | `"10.255.0.0/26"` | no |
+| <a name="input_subnet_ip_cidr_range"></a> [subnet\_ip\_cidr\_range](#input\_subnet\_ip\_cidr\_range) | Range of the jobs' subnet. Cloud Run Direct VPC egress needs a /26 or larger. It must not overlap the scanners' subnets in the project network. | `string` | `"10.255.0.0/26"` | no |
 | <a name="input_upwind_infra_region"></a> [upwind\_infra\_region](#input\_upwind\_infra\_region) | The Upwind infrastructure region the jobs report to. | `string` | `"us"` | no |
 | <a name="input_vpc_egress"></a> [vpc\_egress](#input\_vpc\_egress) | Direct VPC egress for both jobs, as the project's constraints/run.allowedVPCEgress org policy requires: empty for none, PRIVATE\_RANGES\_ONLY, or ALL\_TRAFFIC, which also creates a router and NAT unless custom\_vpc is set. | `string` | `""` | no |
 

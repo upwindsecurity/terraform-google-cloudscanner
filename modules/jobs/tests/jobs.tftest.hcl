@@ -1,12 +1,4 @@
-mock_provider "google" {
-  override_data {
-    target = data.google_compute_network.project[0]
-    values = {
-      id        = "projects/proj-a/global/networks/upwind-abcde"
-      self_link = "https://www.googleapis.com/compute/v1/projects/proj-a/global/networks/upwind-abcde"
-    }
-  }
-}
+mock_provider "google" {}
 
 variables {
   project                       = "proj-a"
@@ -108,7 +100,7 @@ run "private_ranges_only" {
   }
 
   assert {
-    condition     = google_compute_subnetwork.jobs[0].ip_cidr_range == "10.255.0.0/26" && google_compute_subnetwork.jobs[0].network == data.google_compute_network.project[0].self_link
+    condition     = google_compute_subnetwork.jobs[0].ip_cidr_range == "10.255.0.0/26" && google_compute_subnetwork.jobs[0].network == "projects/proj-a/global/networks/upwind-abcde"
     error_message = "The jobs must share one /26 in the project network."
   }
 
@@ -176,4 +168,14 @@ run "egress_without_network_refused" {
   }
 
   expect_failures = [var.network]
+}
+
+run "saas_cleaner_on_another_account_refused" {
+  command = plan
+
+  variables {
+    is_saas = true
+  }
+
+  expect_failures = [var.cleaner_service_account_email]
 }
