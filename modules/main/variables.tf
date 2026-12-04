@@ -44,7 +44,7 @@ variable "public_uri_domain" {
 
 variable "create_scaler" {
   type        = bool
-  description = "Create this scanner's own scaler Cloud Run job and Scheduler job. Set to false when the project's scanners are scaled by modules/scaler instead: applying with false removes this scanner's scaler."
+  description = "Create this scanner's own scaler Cloud Run job and Scheduler job. Set to false when the project's scanners are scaled by modules/jobs instead: applying with false removes this scanner's scaler."
   default     = true
 }
 
@@ -321,6 +321,23 @@ variable "dspm_machine_type" {
 }
 
 ### Network related
+
+variable "network" {
+  description = "Name of the project network created by modules/network, in the scanner's project. The scanner adds its own subnet, router and NAT to it, in a free /20 of its region's reserved range, and must be scaled by modules/jobs (create_scaler = false). Empty creates a network for this scanner alone."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.network == "" || var.custom_network == ""
+    error_message = "Set at most one of network and custom_network."
+  }
+
+  # A scaler with VPC egress would hold this scanner's subnet for hours after removal, blocking it.
+  validation {
+    condition     = var.network == "" || !var.create_scaler
+    error_message = "A scanner on the project network is scaled by modules/jobs: set create_scaler = false."
+  }
+}
 
 variable "custom_network" {
   description = "The name of a custom network to use."
