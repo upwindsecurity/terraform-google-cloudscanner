@@ -1,8 +1,8 @@
 locals {
   subnet_ip_cidr_range = "192.168.16.0/20"
 
-  # Where the scanner's instances attach: the customer's network, the project network from
-  # modules/network with a subnet of this scanner's own, or (legacy) a network of its own.
+  # Where the scanner's instances attach: the customer's network (custom_network), the project network
+  # from modules/network with a subnet of this scanner's own (network), or (legacy) a network of its own.
   use_project_network = var.network != ""
   own_network         = var.custom_network == "" && !local.use_project_network
 
@@ -31,9 +31,11 @@ data "google_compute_network" "project_network" {
   name    = var.network
 }
 
-# The other subnets in the project network, in any region since no two may overlap. Read through the
-# network so the deployment role needs no compute.subnetworks.list. This scanner's own is left out, so
-# it never counts its own range as taken.
+# Every other subnet in the project network, so this scanner can find a range none of them use.
+# All regions are read, not just this one: subnets in one VPC may not overlap even across regions.
+# They are read one by one through the network's self links, so the deployment role needs no
+# compute.subnetworks.list. This scanner's own subnet is skipped, or once created it would count its
+# own range as taken.
 data "google_compute_subnetwork" "taken" {
   for_each = toset([for l in flatten(data.google_compute_network.project_network[*].subnetworks_self_links) : l
     if !endswith(l, "/regions/${var.region}/subnetworks/upwind-${var.scanner_id}")
@@ -43,17 +45,24 @@ data "google_compute_subnetwork" "taken" {
 
 locals {
   taken_ranges = [for s in data.google_compute_subnetwork.taken : s.ip_cidr_range]
-  # The search for a free /20 starts at a slot derived from the scanner id, so scanners installed at
-  # the same time, which cannot see each other's subnets, rarely pick the same one.
+
+  # Each region has a /14 in regions.tf, split into 64 /20 slots (6 more prefix bits), one per scanner.
+  # Scanners installed at the same time cannot see each other's subnets, so if they all searched from
+  # slot 0 they would all pick the same one. Instead each starts at a slot taken from a hash of its
+  # scanner id, which is stable across applies and spreads scanners over the block.
   slot_offset = parseint(substr(sha256(var.scanner_id), 0, 4), 16) % 64
+
+  # The free /20s of this region's block, in search order: from slot_offset to the end of the block,
+  # then wrapping round to the slots before it. The subnet takes the first one.
   free_ranges = local.use_project_network && contains(keys(local.reserved_blocks), var.region) ? [
     for i in range(64) : cidrsubnet(local.reserved_blocks[var.region], 6, (local.slot_offset + i) % 64)
     if !contains(local.taken_ranges, cidrsubnet(local.reserved_blocks[var.region], 6, (local.slot_offset + i) % 64))
   ] : []
 }
 
-# This scanner's slice of the project network: a free /20 of its region's reserved block. Named apart
-# from the legacy subnet so a scanner can move onto the project network while its old subnet still exists.
+# This scanner's slice of the project network: the first free /20 of its region's block. It is named
+# apart from the legacy subnet (upwind-subnet-<id>) so a scanner moving onto the project network can
+# create it while its old subnet still exists.
 resource "google_compute_subnetwork" "scanner" {
   count         = local.use_project_network ? 1 : 0
   project       = local.project

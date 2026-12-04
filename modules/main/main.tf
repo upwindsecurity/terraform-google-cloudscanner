@@ -62,16 +62,18 @@ provider "google" {
 }
 
 resource "null_resource" "always_run" {
-  # worker_subnet is new to state when a scanner moves onto the project network, and creating it
-  # triggers no replacement, so the move recreates the groups through this instead.
+  # A scanner moving onto the project network may not have worker_subnet in state yet, and a resource
+  # being created does not fire replace_triggered_by. Adding network here changes this resource instead,
+  # so the instance groups are still recreated on the new subnet.
   triggers = merge(
     { always_run = var.public_uri_domain },
     local.use_project_network ? { network = var.network } : {},
   )
 }
 
-# Workers stay on the subnet they booted in, since the instance group never replaces running VMs.
-# Recreating the group when the subnet changes moves them, so the old subnet can be deleted.
+# A new instance template only applies to VMs the group creates later: running workers stay on the
+# subnet they booted in, and the old subnet cannot be deleted while they use it. The instance groups
+# are recreated whenever the subnet changes, so every worker moves to the new subnet in the same apply.
 resource "terraform_data" "worker_subnet" {
   input = local.subnet
 }

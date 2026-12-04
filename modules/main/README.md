@@ -44,8 +44,9 @@ in three applies:
 3. After about two hours, apply it with `network` set. The workers move to their new subnet and the old network is
    deleted.
 
-Without Direct VPC egress on the old scaler, steps 2 and 3 can be one apply. The scanner keeps scanning and scaling
-throughout: its workers stay on the old subnet until step 3 recreates them on the new one.
+Without Direct VPC egress on the old scaler, steps 2 and 3 can be one apply. Until step 3 the workers stay on the old
+subnet and keep scanning. Step 3 deletes the instance groups before recreating them on the new subnet, so it stops the
+workers briefly and cancels any scans in flight: apply it when a short gap in scanning is acceptable.
 
 <!-- BEGIN_TF_DOCS -->
 
