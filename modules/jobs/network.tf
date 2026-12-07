@@ -1,6 +1,8 @@
 # The jobs' slice of the project network.
 # Cloud Run holds its egress addresses here for 1-2 hours after the jobs are deleted, blocking deletion:
 # re-run the destroy once they are released.
+# create_before_destroy on the subnet, router and NAT makes dropping vpc_egress move the jobs off
+# them before deleting them; otherwise the jobs keep the subnet and lose the NAT.
 resource "google_compute_subnetwork" "jobs" {
   count = local.attach_subnet ? 1 : 0
 
@@ -12,7 +14,8 @@ resource "google_compute_subnetwork" "jobs" {
   private_ip_google_access = true
 
   lifecycle {
-    ignore_changes = [log_config]
+    create_before_destroy = true
+    ignore_changes        = [log_config]
   }
 }
 
@@ -22,6 +25,10 @@ resource "google_compute_router" "jobs" {
   name    = var.name
   region  = var.region
   network = local.network_id
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 resource "google_compute_router_nat" "jobs" {
@@ -36,6 +43,10 @@ resource "google_compute_router_nat" "jobs" {
   subnetwork {
     name                    = google_compute_subnetwork.jobs[0].id
     source_ip_ranges_to_nat = ["ALL_IP_RANGES"]
+  }
+
+  lifecycle {
+    create_before_destroy = true
   }
 }
 
