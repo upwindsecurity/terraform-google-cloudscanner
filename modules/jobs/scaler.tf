@@ -88,6 +88,6 @@ resource "google_cloud_run_v2_job" "scaler" {
   }
 
   # The scaler deletes no scan disks or snapshots, so it must never exist without the cleaner.
-  depends_on = [google_secret_manager_secret_iam_member.accessor, google_compute_subnetwork_iam_member.cloud_run_network_user, google_cloud_run_v2_job.cleaner]
+  depends_on = [google_secret_manager_secret_iam_member.accessor, google_compute_subnetwork_iam_member.cloud_run_network_user, google_compute_router_nat.jobs, google_cloud_run_v2_job.cleaner]
 }
 
