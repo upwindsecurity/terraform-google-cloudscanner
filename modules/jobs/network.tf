@@ -1,8 +1,10 @@
 # The jobs' slice of the project network.
-# Cloud Run holds its egress addresses here for 1-2 hours after the jobs are deleted, blocking deletion:
-# re-run the destroy once they are released.
-# create_before_destroy on the subnet, router and NAT makes dropping vpc_egress move the jobs off
-# them before deleting them; otherwise the jobs keep the subnet and lose the NAT.
+# Cloud Run holds its egress addresses here for 1-2 hours after the jobs leave it, blocking deletion:
+# re-run the apply or destroy once they are released.
+# create_before_destroy on the subnet, router and NAT, with the jobs depending on the NAT, makes
+# dropping vpc_egress move the jobs off them before deleting them; otherwise the jobs keep the subnet
+# and lose the NAT. It means a replacement creates before deleting, which the fixed names allow only
+# because subnets and routers are regional and a region change is the replacement these see.
 resource "google_compute_subnetwork" "jobs" {
   count = local.attach_subnet ? 1 : 0
 

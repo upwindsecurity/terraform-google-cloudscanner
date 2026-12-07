@@ -89,6 +89,6 @@ resource "google_cloud_run_v2_job" "cleaner" {
   }
 
   # SaaS: the cleaner runs as the scaler's account and reads the secrets through its grant.
-  depends_on = [google_secret_manager_secret_iam_member.accessor, google_compute_subnetwork_iam_member.cloud_run_network_user]
+  depends_on = [google_secret_manager_secret_iam_member.accessor, google_compute_subnetwork_iam_member.cloud_run_network_user, google_compute_router_nat.jobs]
 }
 
