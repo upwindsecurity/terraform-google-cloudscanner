@@ -19,7 +19,7 @@ run "defaults" {
   }
 
   assert {
-    condition     = endswith(google_cloud_run_v2_service.vetter.template[0].containers[0].image, "/images/cloudscanner/saasvolumevetter:latest")
+    condition     = endswith(google_cloud_run_v2_service.vetter.template[0].containers[0].image, "/images/cloudscanner/gcpvolumevetter:latest")
     error_message = "upwind.io must use the prod image."
   }
 
@@ -81,7 +81,7 @@ run "dev_delete_mode" {
   }
 
   assert {
-    condition     = endswith(google_cloud_run_v2_service.vetter.template[0].containers[0].image, "/images-dev/cloudscanner/saasvolumevetter:latest")
+    condition     = endswith(google_cloud_run_v2_service.vetter.template[0].containers[0].image, "/images-dev/cloudscanner/gcpvolumevetter:latest")
     error_message = "upwind.dev must use the dev image."
   }
 

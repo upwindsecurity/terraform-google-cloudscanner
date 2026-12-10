@@ -1,6 +1,6 @@
 locals {
-  dev_vetter_image  = "us-east1-docker.pkg.dev/upwindsecurity/images-dev/cloudscanner/saasvolumevetter:latest"
-  prod_vetter_image = "us-east1-docker.pkg.dev/upwindsecurity/images/cloudscanner/saasvolumevetter:latest"
+  dev_vetter_image  = "us-east1-docker.pkg.dev/upwindsecurity/images-dev/cloudscanner/gcpvolumevetter:latest"
+  prod_vetter_image = "us-east1-docker.pkg.dev/upwindsecurity/images/cloudscanner/gcpvolumevetter:latest"
 
   # The vetter ships logs to a go-common region name, in which dev regions are prefixed.
   upwind_region = var.public_uri_domain == "upwind.dev" ? "dev-${var.upwind_infra_region}" : var.upwind_infra_region
