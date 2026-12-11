@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [1.21.4](https://github.com/upwindsecurity/terraform-google-cloudscanner/compare/v1.21.3...v1.21.4) (2026-11-30)
+
+### Bug Fixes
+
+* **UP-13625:** accept the ca region in upwind_infra_region ([#118](https://github.com/upwindsecurity/terraform-google-cloudscanner/issues/118)) ([6f6f927](https://github.com/upwindsecurity/terraform-google-cloudscanner/commit/6f6f92720003f8df4406adc434b8ee1992695173))
+
 ## [1.9.1](https://github.com/upwindsecurity/terraform-google-cloudscanner/compare/v1.9.0...v1.9.1) (2026-08-18)
 
 ### Bug Fixes
