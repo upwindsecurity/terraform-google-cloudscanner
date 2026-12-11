@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [1.23.1](https://github.com/upwindsecurity/terraform-google-cloudscanner/compare/v1.23.0...v1.23.1) (2026-12-07)
+
+### Bug Fixes
+
+* **UP-16715:** move the jobs off their subnet, router and NAT before deleting them ([#124](https://github.com/upwindsecurity/terraform-google-cloudscanner/issues/124)) ([5b853a7](https://github.com/upwindsecurity/terraform-google-cloudscanner/commit/5b853a7ed0d93541b986d64c15a9cd74b1a9f8f4))
+
 ## [1.9.1](https://github.com/upwindsecurity/terraform-google-cloudscanner/compare/v1.9.0...v1.9.1) (2026-08-18)
 
 ### Bug Fixes
