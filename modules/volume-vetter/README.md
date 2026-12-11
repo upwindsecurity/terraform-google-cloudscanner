@@ -1,6 +1,6 @@
 # CloudScanner GCP SaaS volume-vetter
 
-Deploys the [volume-vetter](https://github.com/upwindsecurity/terraform-google-integration-modules/tree/main/integrations/cloudscanner/cloudfunction/saasvolumevetter) into a per-customer **SaaS** scanner project: a Cloud Run service behind an Eventarc audit-log trigger that verifies every scan disk the customer's inward-granted service account creates and deletes any that is not validly signed by Upwind's worker.
+Deploys the [volume-vetter](https://github.com/upwindsecurity/cloudscanner/tree/main/cmd/gcpvolumevetter) into a per-customer **SaaS** scanner project: a Cloud Run service behind an Eventarc audit-log trigger that verifies every scan disk the customer's inward-granted service account creates and deletes any that is not validly signed by Upwind's worker.
 
 It is SaaS-only, and complements the scheduled [`../cleaner`](../cleaner): the cleaner removes orphaned disks after the fact, the vetter rejects abusively-created ones at creation time.
 
@@ -12,7 +12,7 @@ Because GCP has no synchronous admission hook on disk creation, this is a detect
 
 ## What this module creates
 
-- A **Cloud Run v2 service** running `cloudscanner/saasvolumevetter` as `service_account_email`, with `SIGN_KEY`, `CUSTOMER_SA`, `DRY_RUN` and the log-shipping settings (`UPWIND_REGION` plus the client id/secret sourced from Secret Manager) in its environment. Internal ingress only.
+- A **Cloud Run v2 service** running `cloudscanner/gcpvolumevetter` as `service_account_email`, with `SIGN_KEY`, `CUSTOMER_SA`, `DRY_RUN` and the log-shipping settings (`UPWIND_REGION` plus the client id/secret sourced from Secret Manager) in its environment. Internal ingress only.
 - A **global Eventarc trigger** on `compute.disks.insert` audit logs, delivering to the service as `service_account_email`.
 - Optionally (`grant_invoker`, `grant_event_receiver`), the `roles/run.invoker` and `roles/eventarc.eventReceiver` grants the trigger's service account needs. Leave them off where the hub account already holds them.
 
