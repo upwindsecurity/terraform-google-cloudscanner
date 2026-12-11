@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [1.23.2](https://github.com/upwindsecurity/terraform-google-cloudscanner/compare/v1.23.1...v1.23.2) (2026-12-11)
+
+### Bug Fixes
+
+* **UP-11917:** using new vetter binary name after cloudscanner move ([#127](https://github.com/upwindsecurity/terraform-google-cloudscanner/issues/127)) ([35d3fc5](https://github.com/upwindsecurity/terraform-google-cloudscanner/commit/35d3fc5d1b7e72b5e54d5707ac2154025150acee))
+
 ## [1.9.1](https://github.com/upwindsecurity/terraform-google-cloudscanner/compare/v1.9.0...v1.9.1) (2026-08-18)
 
 ### Bug Fixes
