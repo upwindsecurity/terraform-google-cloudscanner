@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [1.22.0](https://github.com/upwindsecurity/terraform-google-cloudscanner/compare/v1.21.4...v1.22.0) (2026-12-03)
+
+### Features
+
+* **UP-16715:** add a shared project network and jobs module ([#121](https://github.com/upwindsecurity/terraform-google-cloudscanner/issues/121)) ([c3074e0](https://github.com/upwindsecurity/terraform-google-cloudscanner/commit/c3074e0e143ebd35fb5e1d1847d16dd5a3747f6a))
+
 ## [1.9.1](https://github.com/upwindsecurity/terraform-google-cloudscanner/compare/v1.9.0...v1.9.1) (2026-08-18)
 
 ### Bug Fixes
